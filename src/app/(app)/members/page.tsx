@@ -10,7 +10,8 @@ export default async function MembersPage() {
   const supabase = createAdminClient();
   const { data } = await supabase
     .from("profiles")
-    .select("id,email,full_name,role,created_at")
+    .select("id,email,full_name,role,position,position_order,created_at")
+    .order("position_order", { ascending: true })
     .order("full_name", { ascending: true });
   const members = (data ?? []) as Profile[];
 
@@ -38,6 +39,16 @@ export default async function MembersPage() {
               </select>
             </div>
             <button className="btn-primary md:col-span-1">Add</button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+            <div className="md:col-span-2">
+              <label className="label" htmlFor="position">Board position (optional)</label>
+              <input id="position" name="position" className="input" placeholder="President, Treasurer…" />
+            </div>
+            <div>
+              <label className="label" htmlFor="position_order">Display order</label>
+              <input id="position_order" name="position_order" type="number" defaultValue={100} className="input" />
+            </div>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="send_invite" defaultChecked />
@@ -69,6 +80,14 @@ export default async function MembersPage() {
                     <option value="member">Member</option>
                     <option value="admin">Admin</option>
                   </select>
+                </div>
+                <div className="md:col-span-3">
+                  <label className="label">Board position</label>
+                  <input name="position" defaultValue={m.position ?? ""} className="input" placeholder="None" />
+                </div>
+                <div>
+                  <label className="label">Order</label>
+                  <input name="position_order" type="number" defaultValue={m.position_order ?? 100} className="input" />
                 </div>
                 <div className="md:col-span-5 flex items-center gap-2">
                   <button className="btn">Save</button>

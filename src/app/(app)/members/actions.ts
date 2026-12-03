@@ -11,13 +11,15 @@ export async function addMember(formData: FormData) {
   const full_name = String(formData.get("full_name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const role = (formData.get("role") === "admin" ? "admin" : "member") as "admin" | "member";
+  const position = String(formData.get("position") ?? "").trim() || null;
+  const position_order = Number(formData.get("position_order") ?? 100) || 100;
   const shouldInvite = formData.get("send_invite") === "on";
   if (!full_name || !email) throw new Error("Name and email are required");
 
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("profiles")
-    .insert({ full_name, email, role });
+    .insert({ full_name, email, role, position, position_order });
   if (error) throw new Error(error.message);
 
   if (shouldInvite) {
@@ -53,11 +55,13 @@ export async function updateMember(formData: FormData) {
   const full_name = String(formData.get("full_name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const role = (formData.get("role") === "admin" ? "admin" : "member") as "admin" | "member";
+  const position = String(formData.get("position") ?? "").trim() || null;
+  const position_order = Number(formData.get("position_order") ?? 100) || 100;
 
   const supabase = createAdminClient();
   const { error } = await supabase
     .from("profiles")
-    .update({ full_name, email, role })
+    .update({ full_name, email, role, position, position_order })
     .eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/members");

@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
 
   await setSessionCookie(result.profileId);
   const url = req.nextUrl.clone();
-  url.pathname = "/topics";
+  url.pathname = "/";
   url.search = "";
   return NextResponse.redirect(url);
 }

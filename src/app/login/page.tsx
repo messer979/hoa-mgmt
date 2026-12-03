@@ -37,15 +37,16 @@ export default async function LoginPage({
   searchParams: Promise<{ status?: string }>;
 }) {
   const me = await getCurrentProfile();
-  if (me) redirect("/topics");
+  if (me) redirect("/");
 
   const { status } = await searchParams;
 
   return (
     <main className="min-h-screen grid place-items-center p-6">
-      <div className="card w-full max-w-sm space-y-3">
+      <div className="card w-full max-w-sm space-y-4 p-7 shadow-lg">
         <div>
-          <h1 className="text-xl font-semibold">HOA Board</h1>
+          <span className="mb-4 grid h-10 w-10 place-items-center rounded-xl bg-accent font-display text-lg text-bg">H</span>
+          <h1 className="text-2xl font-semibold">HOA Board</h1>
           <p className="text-sm text-muted">
             Enter your email and we&apos;ll send you a sign-in link.
           </p>

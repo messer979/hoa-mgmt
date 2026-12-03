@@ -8,6 +8,22 @@ export type Profile = {
   email: string;
   full_name: string | null;
   role: Role;
+  position: string | null;
+  position_order: number;
+  created_at: string;
+};
+
+export type EventKind = "meeting" | "deadline" | "social" | "other";
+
+export type HoaEvent = {
+  id: string;
+  title: string;
+  description: string | null;
+  location: string | null;
+  kind: EventKind;
+  starts_at: string;
+  ends_at: string | null;
+  created_by: string | null;
   created_at: string;
 };
 

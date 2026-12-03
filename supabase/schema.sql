@@ -21,6 +21,8 @@ create table if not exists public.profiles (
   email       text not null unique,
   full_name   text,
   role        text not null default 'member' check (role in ('admin','member')),
+  position    text,
+  position_order int not null default 100,
   created_at  timestamptz not null default now()
 );
 
@@ -201,3 +203,21 @@ create index if not exists attachments_email_idx    on public.attachments(email_
 create index if not exists attachments_received_idx on public.attachments(received_at desc);
 
 alter table public.attachments enable row level security;
+
+-- ============================================================
+-- events — dates shown on the landing page (migration 0010)
+-- ============================================================
+create table if not exists public.events (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null,
+  description text,
+  location    text,
+  kind        text not null default 'meeting'
+              check (kind in ('meeting','deadline','social','other')),
+  starts_at   timestamptz not null,
+  ends_at     timestamptz,
+  created_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists events_starts_idx on public.events(starts_at);
+alter table public.events enable row level security;
