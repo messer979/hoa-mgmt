@@ -80,6 +80,91 @@ first admin. Subsequent members are added from `/members`.
 Deploy by pushing to GitHub and importing the repo into Vercel; set the env
 vars above.
 
+## Local deployment (LAN server, self-hosted Postgres)
+
+Set `HOA_BACKEND=local` to run without hosted Supabase. The app keeps the same
+PostgREST query builder for every DB call; only the endpoint and auth change.
+Attachments move from Supabase Storage to a local directory.
+
+```
+Next.js (127.0.0.1:3100)
+  ├─ PostgREST "hoa-local-hoa-postgrest-1" (127.0.0.1:3002, JWT required, no anon role)
+  │     └─ shared Postgres container creighton-db-db-1 → database `hoa` (separate)
+  └─ $HOA_STORAGE_DIR/email-attachments/<storage_path>
+```
+
+Isolation from the existing NFP/Creighton stack:
+
+- Its Postgres container is reused via `docker exec` only; it is never stopped,
+  recreated, or reconfigured, and its volume is untouched.
+- HOA data is in its own database `hoa` (owner `hoa_owner`), with
+  `CONNECT` revoked from `PUBLIC`.
+- Roles: `hoa_owner` (NOLOGIN, owns tables), `hoa_service` (NOLOGIN, DML only,
+  BYPASSRLS like Supabase's `service_role`), `hoa_authenticator` (LOGIN,
+  NOINHERIT, can only `SET ROLE hoa_service`). None is superuser, and none can
+  create databases or roles.
+- A separate PostgREST container in its own compose project (`hoa-local`),
+  bound to loopback, joins the existing `creighton-db_default` network only to
+  reach Postgres. The Creighton PostgREST on :3001 is not touched.
+- Runtime secrets live in `~/.config/hoa-mgmt/local.env` (mode 600, outside
+  git). The app mints short-lived HS256 JWTs from `HOA_POSTGREST_JWT_SECRET`.
+
+### Migrate
+
+```bash
+# all steps, in order (each script is idempotent and can also be run alone)
+bash deploy/local/migrate-all.sh /path/to/db_cluster-....backup.gz
+```
+
+| Step | Script | Side effects |
+|---|---|---|
+| 0 | `00-init-secrets.sh` | Creates/tops up `~/.config/hoa-mgmt/local.env` (600) and the storage dir (700). Never overwrites or prints values. |
+| 1 | `10-backup.sh` | Read-only `pg_dumpall --globals-only`, `pg_dump -Fc creighton` (and `hoa` if present) into `~/backups/hoa-migration/<UTC ts>/` (700). |
+| 2 | `20-bootstrap-db.sh` | Creates roles `hoa_owner`/`hoa_service`/`hoa_authenticator` and database `hoa`, then applies `sql/schema.sql`. |
+| 3 | `25-postgrest-up.sh` | `docker compose -p hoa-local up -d` for the HOA PostgREST, then asserts unauthenticated requests get 401. |
+| 4 | `30-import-dump.sh <dump>` | Streams the dump and extracts **only** the `COPY public.{profiles,topics,emails,votes,topic_messages,attachments}` blocks from the `postgres` database section, then loads them in one FK-ordered transaction and compares row counts with the dump. It never loads roles, `auth.*`, `storage.*`, other apps, or `public.auth_tokens`. It refuses to run if HOA tables already hold rows unless `HOA_IMPORT_REPLACE=1` is set. |
+| 5 | `40-verify.sh` | Read-only: DB list, Creighton health, HOA roles/ACLs/RLS/FKs, row counts, orphan checks, PostgREST 401 and authenticated counts, attachment file coverage. |
+
+Then copy the attachment **files**. They are not in the SQL dump, which holds
+only `storage.objects` metadata, so this step pulls them from Supabase Storage
+using the service-role key for that run only:
+
+```bash
+set -a; . ~/.config/hoa-mgmt/local.env; set +a
+export SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY
+node deploy/local/migrate-attachments.mjs --dry-run
+node deploy/local/migrate-attachments.mjs
+unset SUPABASE_SERVICE_ROLE_KEY
+```
+
+### Run the app
+
+1. Fill in `RESEND_*`, `OPENROUTER_API_KEY` and `NEXT_PUBLIC_SITE_URL` in
+   `~/.config/hoa-mgmt/local.env` (copy them from Vercel).
+2. `SESSION_SECRET` is freshly generated, so members must sign in again.
+   Paste the production value instead if you want to keep existing sessions.
+3. Build and start:
+
+```bash
+npm ci
+bash deploy/local/run-app.sh build
+bash deploy/local/run-app.sh start     # 127.0.0.1:3100 (HOA_APP_HOST / HOA_APP_PORT to change)
+```
+
+Session cookies are `Secure` in production. Over plain `http://<lan-ip>`
+the browser will not store them, so serve through a TLS reverse proxy, or use
+`http://localhost` on the server itself. The Resend inbound webhook must also
+reach `/api/webhooks/inbound-email` over a public HTTPS URL. Neither of those
+is configured by these scripts.
+
+### Rollback
+
+The hosted Supabase project is not modified by any of this. Setting
+`HOA_BACKEND=supabase` (or unsetting it) restores the original behavior. To remove
+the local stack: `docker compose -p hoa-local down` (HOA PostgREST only), then
+as Postgres superuser `drop database hoa; drop role hoa_authenticator, hoa_service, hoa_owner;`.
+
 ## Data model
 
 - `profiles` — board roster, `role: member|admin`. Admins manage from `/members`.

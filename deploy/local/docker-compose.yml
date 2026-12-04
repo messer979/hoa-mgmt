@@ -1,0 +1,33 @@
+# HOA-only PostgREST. Separate compose project ("hoa-local") so it can never
+# recreate or reconfigure the creighton-db stack. It joins the existing
+# creighton-db_default network (external: compose will not create/modify it)
+# only to reach the shared Postgres server, and connects to the separate
+# `hoa` database as hoa_authenticator.
+#
+# Start with deploy/local/25-postgrest-up.sh (supplies --env-file from the
+# secrets file outside the repo).
+name: hoa-local
+
+services:
+  hoa-postgrest:
+    image: postgrest/postgrest:v16.5
+    restart: unless-stopped
+    environment:
+      PGRST_DB_URI: postgres://hoa_authenticator:${HOA_AUTHENTICATOR_PASSWORD}@${HOA_PG_HOST:-creighton-db-db-1}:5432/${HOA_DB_NAME:-hoa}
+      PGRST_DB_SCHEMAS: public
+      # No anon role: every request must carry a JWT signed with the secret.
+      PGRST_JWT_SECRET: ${HOA_POSTGREST_JWT_SECRET:?missing}
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_DB_POOL: "10"
+      PGRST_SERVER_PORT: "3000"
+      PGRST_LOG_LEVEL: warn
+    ports:
+      # Loopback only; the Next.js server is the sole client.
+      - "127.0.0.1:${HOA_POSTGREST_PORT:-3002}:3000"
+    networks:
+      - shared-db
+
+networks:
+  shared-db:
+    external: true
+    name: creighton-db_default
